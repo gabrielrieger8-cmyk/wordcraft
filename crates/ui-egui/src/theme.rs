@@ -4,6 +4,12 @@ use std::sync::Arc;
 
 use egui::{Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Rect, Stroke, Visuals};
 
+mod mac_style;
+pub use mac_style::{
+    MAC_CLOSE, MAC_CLOSE_RING, MAC_DIALOG_TITLE, MAC_HIGHLIGHT, ON_MAC_CLOSE, ON_MAC_HIGHLIGHT, combo_box, glass, glass_alpha,
+    mac_highlight_selection, mac_icons, mac_menu_style, mac_style, menu_button, menu_popup, set_glass, set_mac_icons, set_mac_style,
+};
+
 /// WordCraft's app colour (and its darker ink for text on light backgrounds).
 pub const APP_COLOR: Color32 = Color32::from_rgb(0x3B, 0x5B, 0xDB);
 pub const APP_INK: Color32 = Color32::from_rgb(0x2B, 0x47, 0xB5);
@@ -233,6 +239,16 @@ impl From<Animations> for String {
 #[derive(Clone, Copy, Debug)]
 pub struct Tokens {
     pub dark: bool,
+    /// The macOS style interface preference is on (see [`set_mac_style`]).
+    pub mac: bool,
+    /// The icons are the macOS style ones (the outline set, in one colour): a preference of its
+    /// own that only shows with `mac`.
+    pub mac_icons: bool,
+    /// The title area is translucent (see [`set_glass`]): [`Tokens::top_fill`] lets the desktop
+    /// behind the window show through.
+    pub glass: bool,
+    /// The alpha of that tint (see [`set_glass`]).
+    pub glass_alpha: u8,
     pub title_bar: Color32,
     pub ribbon: Color32,
     pub tab_strip: Color32,
@@ -304,6 +320,10 @@ impl Tokens {
     pub fn light() -> Self {
         Tokens {
             dark: false,
+            mac: false,
+            mac_icons: false,
+            glass: false,
+            glass_alpha: 230,
             title_bar: Color32::from_rgb(0xF0, 0xF0, 0xF0),
             ribbon: Color32::from_rgb(0xF9, 0xF9, 0xF9),
             tab_strip: Color32::from_rgb(0xF0, 0xF0, 0xF0),
@@ -369,6 +389,10 @@ impl Tokens {
     pub fn dark() -> Self {
         Tokens {
             dark: true,
+            mac: false,
+            mac_icons: false,
+            glass: false,
+            glass_alpha: 230,
             title_bar: Color32::from_rgb(0x1F, 0x1F, 0x1F),
             ribbon: Color32::from_rgb(0x29, 0x29, 0x29),
             tab_strip: Color32::from_rgb(0x1F, 0x1F, 0x1F),
@@ -435,7 +459,32 @@ impl Tokens {
         }
     }
     pub fn get(ctx: &egui::Context) -> Tokens {
-        if ctx.global_style().visuals.dark_mode { Tokens::dark() } else { Tokens::light() }
+        let t = if ctx.global_style().visuals.dark_mode { Tokens::dark() } else { Tokens::light() };
+        let t = if mac_style(ctx) { Tokens { mac_icons: mac_icons(ctx), ..t.with_mac_style() } } else { t };
+        match glass_alpha(ctx) {
+            Some(glass_alpha) => Tokens { glass: true, glass_alpha, ..t },
+            None => t,
+        }
+    }
+
+    /// These tokens with the macOS style interface: menus sit on the window material, and the
+    /// lines between the bars and panes are quiet hairlines.
+    pub fn with_mac_style(mut self) -> Tokens {
+        self.mac = true;
+        self.menu = if self.dark { Color32::from_rgb(0x2B, 0x2B, 0x2B) } else { Color32::from_rgb(0xF4, 0xF4, 0xF4) };
+        self.border = if self.dark { Color32::from_rgb(0x33, 0x33, 0x33) } else { Color32::from_rgb(0xE9, 0xE9, 0xE9) };
+        self
+    }
+
+    /// The fill of a bar of the title area (the title bar, the tab strip) whose colour is `base`:
+    /// that colour, or with the translucent title area a tint of it that lets the desktop behind
+    /// the window show through.
+    pub fn top_fill(&self, base: Color32) -> Color32 {
+        if !self.glass {
+            return base;
+        }
+        let [r, g, b, _] = base.to_array();
+        Color32::from_rgba_unmultiplied(r, g, b, self.glass_alpha)
     }
 }
 
@@ -501,6 +550,10 @@ pub fn install_fonts_language_arabic(
     faces: &[Arc<wordcraft_fonts::FontFace>],
 ) {
     let mut fonts = font_definitions_language_arabic(prefer_hans, prefer_korean, prefer_hant, system_cjk, system_arabic);
+    // The macOS style interface is set in the San Francisco faces the user installed.
+    if mac_style(ctx) {
+        mac_style::add_san_francisco(&mut fonts);
+    }
     add_fallback_faces(&mut fonts, faces);
     ctx.set_fonts(fonts);
 }
@@ -820,8 +873,25 @@ fn tracked_job(text: &str, font: &FontId, tracking: f32, color: Color32) -> egui
 /// Setting a concrete theme for `System` would pin the native window too, and macOS then stops
 /// reporting appearance changes (#311).
 pub fn apply(ctx: &egui::Context, appearance: Appearance) {
-    ctx.set_visuals_of(egui::Theme::Light, visuals(&Tokens::light()));
-    ctx.set_visuals_of(egui::Theme::Dark, visuals(&Tokens::dark()));
+    install_visuals(ctx);
+    ctx.options_mut(|o| {
+        o.fallback_theme = egui::Theme::Light;
+        o.theme_preference = appearance.preference();
+    });
+}
+
+/// Installs the visuals of both themes and the text styles for the current interface style (see
+/// [`set_mac_style`]), leaving the theme preference as it is.
+pub fn install_visuals(ctx: &egui::Context) {
+    let mac = mac_style(ctx);
+    for (theme, t) in [(egui::Theme::Light, Tokens::light()), (egui::Theme::Dark, Tokens::dark())] {
+        let t = if mac { t.with_mac_style() } else { t };
+        let mut v = visuals(&t);
+        if mac {
+            mac_style::mac_visuals(&mut v, &t);
+        }
+        ctx.set_visuals_of(theme, v);
+    }
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(6.0, 4.0);
         s.spacing.button_padding = egui::vec2(8.0, 3.0);
@@ -830,12 +900,10 @@ pub fn apply(ctx: &egui::Context, appearance: Appearance) {
         s.text_styles.insert(egui::TextStyle::Body, regular(12.5));
         s.text_styles.insert(egui::TextStyle::Button, regular(12.5));
         s.text_styles.insert(egui::TextStyle::Small, regular(10.5));
-        s.text_styles.insert(egui::TextStyle::Heading, semibold(17.0));
+        // A floating window's title bar is as tall as the heading font: in the macOS style
+        // interface a dialog's title is a label, so its bar is lower. Nothing else is a heading.
+        s.text_styles.insert(egui::TextStyle::Heading, semibold(if mac { MAC_DIALOG_TITLE } else { 17.0 }));
         s.interaction.tooltip_delay = 0.45;
-    });
-    ctx.options_mut(|o| {
-        o.fallback_theme = egui::Theme::Light;
-        o.theme_preference = appearance.preference();
     });
 }
 

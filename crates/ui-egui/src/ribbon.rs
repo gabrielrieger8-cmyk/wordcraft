@@ -155,7 +155,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     // Tab strip.
     egui::Panel::top("tabs")
         .exact_size(30.0)
-        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(egui::Margin { left: 8, right: 10, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.top_fill(t.tab_strip)).inner_margin(egui::Margin { left: 8, right: 10, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             crate::rtl::root(ui, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -333,7 +333,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                                     let _ = app.run("ui.collapseRibbon", json!({}));
                                 }
                                 if ghost.is_none() {
-                                    resp.context_menu(|ui| crate::widgets::customize_menu_items(ui, app));
+                                    crate::theme::menu_popup(&resp.ctx, egui::Popup::context_menu(&resp))
+                                        .show(|ui| crate::widgets::customize_menu_items(ui, app));
                                 }
                             }
                             let left_out: Vec<(&str, &str)> = tabs

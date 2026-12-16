@@ -705,7 +705,13 @@ fn scroll_motion(app: &mut WordApp, ui: &Ui, full: Rect, view: &CanvasView) -> S
         egui::Vec2::ZERO
     } else {
         app.canvas.read_wheel_accum = 0.0;
-        ui.input(|i| app.canvas.wheel.frame(i, &view.opts, hovered, notch, view.area.height(), view.animate))
+        // The wheel speed and acceleration preferences scale the notch: touchpads, whose deltas
+        // are in points, keep their own speed.
+        let (speed, top) = (app.ui.wheel_factor(), f32::from(app.ui.wheel_acceleration));
+        ui.input(|i| {
+            let gain = app.canvas.wheel.acceleration(i, &view.opts, hovered, top);
+            app.canvas.wheel.frame(i, &view.opts, hovered, notch * speed * gain, view.area.height(), view.animate)
+        })
     };
     // Dragging a selection near the viewport's edge scrolls on (#688): from a crawl at the margin
     // to full speed at the edge, through the same offset the wheel writes.

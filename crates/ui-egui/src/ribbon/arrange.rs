@@ -54,7 +54,7 @@ pub(super) fn wrap_menu(ui: &mut Ui, app: &mut WordApp) {
             mi_check(ui, app, l, wrap == w, "arrange.wrap", json!({"wrap": v}));
         }
         ui.separator();
-        ui.menu_button(tl!("Wrap Text Sides"), |ui| {
+        crate::theme::menu_button(ui, tl!("Wrap Text Sides"), |ui| {
             crate::rtl::root(ui, |ui| {
                 for (l, s, v) in [
                     ("Both Sides", WrapText::BothSides, "bothSides"),

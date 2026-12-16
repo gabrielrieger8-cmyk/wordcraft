@@ -4,6 +4,10 @@
 
 use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
+#[rustfmt::skip]
+#[allow(clippy::approx_constant)]
+mod tabler;
+
 struct Pen<'a> {
     p: &'a Painter,
     r: Rect,
@@ -73,7 +77,20 @@ impl Pen<'_> {
 
 /// Paint icon `name` into `r`. `c` is the line colour; the accent comes from the theme.
 pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
-    let pen = Pen { p, r, c, a: accent, w: 1.25 };
+    // The macOS style icons (a preference of their own, shown with the macOS style interface)
+    // are the outline icon set (Tabler Icons) where it has the icon; the rest keep our own
+    // drawing, in the line colour alone and with the set's light stroke. Without that
+    // preference every icon is our own drawing in its own colours.
+    let mac = crate::theme::mac_icons(p.ctx());
+    if mac && let Some(strokes) = tabler::strokes(name) {
+        paint_strokes(p, r, strokes, c);
+        return;
+    }
+    let pen = if mac {
+        Pen { p, r, c, a: c, w: 20.0 * outline_width(r) / r.width().min(r.height()).max(1.0) }
+    } else {
+        Pen { p, r, c, a: accent, w: 1.25 }
+    };
     if let Some(kind) = name.strip_prefix("shape.")
         && shape(&pen, kind)
     {
@@ -90,6 +107,69 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
     p.rect_stroke(r.shrink(r.width() * 0.12), 3.0, Stroke::new(1.0, c), egui::StrokeKind::Middle);
     let ch = name.chars().next().map(|x| x.to_ascii_uppercase().to_string()).unwrap_or_default();
     p.text(r.center(), egui::Align2::CENTER_CENTER, ch, FontId::proportional(r.height() * 0.45), accent);
+}
+
+/// The stroke width of an outline icon drawn into `rect`: much lighter than the set's own 2-in-24
+/// stroke, which is heavy at ribbon sizes. A hairline on a small icon, and never more than a point
+/// and a half on a large one.
+fn outline_width(rect: Rect) -> f32 {
+    (1.1 * rect.width().min(rect.height()) / 24.0).clamp(1.0, 1.4)
+}
+
+/// Draws the strokes of an outline icon on a 24-unit grid into `rect`, in colour `c`, with round
+/// caps: vectors, so the icon is as sharp as the display at any size.
+fn paint_strokes(p: &Painter, rect: Rect, strokes: tabler::Strokes, c: Color32) {
+    let side = rect.width().min(rect.height());
+    let area = Rect::from_center_size(rect.center(), vec2(side, side));
+    let k = side / 24.0;
+    let width = outline_width(rect);
+    let at = |q: &[f32; 2]| pos2(area.left() + q[0] * k, area.top() + q[1] * k);
+    let stroke = Stroke::new(width, c);
+    for line in strokes {
+        let (Some(first), Some(last)) = (line.first().map(at), line.last().map(at)) else { continue };
+        let mut pts: Vec<Pos2> = line.iter().map(at).collect();
+        // A line of no length is a dot.
+        if first.distance(last) < 0.01 && line.len() <= 2 {
+            p.circle_filled(first, (width * 0.75).max(0.7 * k), c);
+            continue;
+        }
+        let closed = line.len() > 2 && first.distance(last) < 0.01;
+        let runs = smooth_runs(&pts);
+        if closed && runs.len() == 1 && !turns_back(pts.get(pts.len().saturating_sub(2)), pts.first(), pts.get(1)) {
+            pts.pop();
+            p.add(Shape::closed_line(pts, stroke));
+            continue;
+        }
+        // Any other line gets round caps, at its ends and where it turns back on itself.
+        for run in runs {
+            p.add(Shape::line(run.to_vec(), stroke));
+            for end in [run.first(), run.last()].into_iter().flatten() {
+                p.circle_filled(*end, width / 2.0, c);
+            }
+        }
+    }
+}
+
+/// Whether a line through `a`, `b` and `c` turns back on itself at `b` (by more than 120°): the
+/// tip of a star or a spark, where two curves meet. A stroke's join there is a long spike.
+fn turns_back(a: Option<&Pos2>, b: Option<&Pos2>, c: Option<&Pos2>) -> bool {
+    let (Some(a), Some(b), Some(c)) = (a, b, c) else { return false };
+    (*b - *a).normalized().dot((*c - *b).normalized()) < -0.5
+}
+
+/// `pts` cut where the line turns back on itself, each piece ending on the point the next starts
+/// from, so every piece can be stroked without a spike at such a tip.
+fn smooth_runs(pts: &[Pos2]) -> Vec<&[Pos2]> {
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for i in 1..pts.len().saturating_sub(1) {
+        if turns_back(pts.get(i - 1), pts.get(i), pts.get(i + 1)) {
+            runs.extend(pts.get(start..=i));
+            start = i;
+        }
+    }
+    runs.extend(pts.get(start..));
+    runs
 }
 
 /// Icons of one section of the set; false when `name` is not one of them.
@@ -1721,6 +1801,141 @@ mod tests {
     fn no_colour_highlight_icon_has_no_yellow_bar() {
         assert!(has_default_highlight_bar("highlight"));
         assert!(!has_default_highlight_bar("highlightNoColor"));
+    }
+
+    /// The shapes `paint` draws for `name` at 20 points, with the macOS style interface on or off.
+    fn painted(name: &str, mac: bool) -> Vec<Shape> {
+        let ctx = egui::Context::default();
+        crate::theme::set_mac_style(&ctx, mac);
+        crate::theme::set_mac_icons(&ctx, mac);
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            paint(ui.painter(), Rect::from_min_size(Pos2::ZERO, egui::vec2(20.0, 20.0)), name, Color32::BLACK, Color32::RED);
+        });
+        let shapes = output.shapes.iter().map(|s| s.shape.clone()).collect();
+        output.drop_without_applying_deltas();
+        shapes
+    }
+
+    fn colours(shapes: &[Shape]) -> std::collections::BTreeSet<[u8; 4]> {
+        let mut out = std::collections::BTreeSet::new();
+        for shape in shapes {
+            match shape {
+                Shape::Path(p) => {
+                    out.insert(p.fill.to_array());
+                    if let egui::epaint::ColorMode::Solid(c) = p.stroke.color {
+                        out.insert(c.to_array());
+                    }
+                }
+                Shape::Circle(c) => {
+                    out.insert(c.fill.to_array());
+                    out.insert(c.stroke.color.to_array());
+                }
+                Shape::Rect(r) => {
+                    out.insert(r.fill.to_array());
+                    out.insert(r.stroke.color.to_array());
+                }
+                Shape::LineSegment { stroke, .. } => {
+                    out.insert(stroke.color.to_array());
+                }
+                _ => {}
+            }
+        }
+        out.remove(&Color32::TRANSPARENT.to_array());
+        out
+    }
+
+    #[test]
+    fn outline_icons_are_lines_inside_their_24_unit_grid() {
+        for name in ["paste", "cut", "copy", "save", "undo", "table", "chart", "find", "print", "options", "bold", "justify", "wordCount"] {
+            let strokes = tabler::strokes(name).unwrap_or_default();
+            assert!(!strokes.is_empty(), "{name} has an outline drawing");
+            for line in strokes {
+                assert!(line.len() >= 2, "{name}: a stroke of {} points", line.len());
+                assert!(line.iter().flatten().all(|v| (0.0..=24.0).contains(v)), "{name} leaves its grid");
+            }
+        }
+        // The icons a colour bar is drawn under, and the tiny ones, keep WordCraft's own drawing.
+        for name in ["fontcolor", "highlight", "shading", "dropdown", "launcher", "discord", "shape.rect", "no such icon"] {
+            assert!(tabler::strokes(name).is_none(), "{name}");
+        }
+    }
+
+    /// The macOS style interface alone leaves every icon as it is: the outline set and the
+    /// one-colour look are a preference of their own, and that one does nothing without the style.
+    #[test]
+    fn the_macos_style_keeps_the_coloured_icons_until_its_icons_are_asked_for() {
+        let draw = |style: bool, icons: bool, name: &str| {
+            let ctx = egui::Context::default();
+            crate::theme::set_mac_style(&ctx, style);
+            crate::theme::set_mac_icons(&ctx, icons);
+            assert_eq!(crate::theme::mac_icons(&ctx), style && icons);
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                paint(ui.painter(), Rect::from_min_size(Pos2::ZERO, egui::vec2(20.0, 20.0)), name, Color32::BLACK, Color32::RED);
+            });
+            let shapes: Vec<Shape> = output.shapes.iter().map(|s| s.shape.clone()).collect();
+            output.drop_without_applying_deltas();
+            shapes
+        };
+        for name in ["paste", "cut", "save", "fontcolor", "highlight", "effects", "launcher", "table", "find"] {
+            let plain = format!("{:?}", draw(false, false, name));
+            assert_eq!(format!("{:?}", draw(true, false, name)), plain, "{name}: the style alone keeps the original drawing");
+            assert_eq!(format!("{:?}", draw(false, true, name)), plain, "{name}: the icons need the style");
+            // With both on, an icon the outline set has is replaced. (One it lacks keeps our
+            // drawing in the line colour, which for a letter and its colour bar is the same.)
+            if tabler::strokes(name).is_some() {
+                assert_ne!(format!("{:?}", draw(true, true, name)), plain, "{name}: both on change the icon");
+            }
+        }
+        assert!(colours(&draw(true, false, "paste")).contains(&Color32::RED.to_array()), "the accent stays");
+        assert_eq!(colours(&draw(true, true, "paste")), [Color32::BLACK.to_array()].into());
+    }
+
+    #[test]
+    fn the_mac_style_draws_the_outline_set_in_one_colour() {
+        // Off: our own two-colour drawing.
+        let own = painted("paste", false);
+        assert!(colours(&own).contains(&Color32::RED.to_array()), "the accent is part of our drawing");
+        // On: the outline icon, in the line colour alone, in hairline strokes.
+        let outline = painted("paste", true);
+        assert_eq!(colours(&outline), [Color32::BLACK.to_array()].into());
+        assert!(!outline.iter().any(|s| matches!(s, Shape::Rect(_))), "lines, not our rectangles");
+        let widths: Vec<f32> = outline.iter().filter_map(|s| if let Shape::Path(p) = s { Some(p.stroke.width) } else { None }).collect();
+        assert!(!widths.is_empty() && widths.iter().all(|w| (1.0..=1.4).contains(w)), "{widths:?}");
+        // An icon the set has no drawing for keeps ours, without the accent; the colour bar of
+        // the font colour button stays, since it is what the icon says.
+        let font_color = painted("fontcolor", true);
+        let seen = colours(&font_color);
+        assert!(!seen.contains(&Color32::RED.to_array()) || seen.len() > 1);
+        assert!(font_color.iter().any(|s| matches!(s, Shape::Rect(r) if r.fill == Color32::from_rgb(0xD1, 0x3B, 0x3B))), "the red bar");
+        let launcher = painted("launcher", true);
+        assert!(!colours(&launcher).contains(&Color32::RED.to_array()));
+    }
+
+    /// The tips of a spark are cusps, where a stroke's join would be a spike far outside the icon:
+    /// the line is cut there, and every piece stays inside the icon's box.
+    #[test]
+    fn a_line_that_turns_back_on_itself_is_cut_at_the_tip() {
+        let p = |x: f32, y: f32| pos2(x, y);
+        let zigzag = [p(0.0, 0.0), p(10.0, 0.0), p(0.0, 1.0), p(10.0, 1.0)];
+        let runs = smooth_runs(&zigzag);
+        assert_eq!(runs.len(), 3);
+        assert_eq!((runs[0].len(), runs[1].len(), runs[2].len()), (2, 2, 2));
+        assert_eq!(runs[0][1], runs[1][0], "the pieces share the tip");
+        let corner = [p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0)];
+        assert_eq!(smooth_runs(&corner).len(), 1, "a right angle is an ordinary join");
+        assert!(smooth_runs(&[]).iter().all(|r| r.is_empty()));
+        assert!(!turns_back(None, Some(&p(0.0, 0.0)), Some(&p(1.0, 0.0))));
+        // Text Effects (a wand with sparks) and the theme's effects (sparks): no path that is
+        // stroked has such a tip left in it, closed or open.
+        for name in ["effects", "effectsDesign"] {
+            let paths: Vec<_> = painted(name, true).into_iter().filter_map(|s| if let Shape::Path(path) = s { Some(path) } else { None }).collect();
+            assert!(paths.len() > 4, "{name}: the sparks are drawn in pieces ({} paths)", paths.len());
+            for path in paths {
+                assert_eq!(smooth_runs(&path.points).len(), 1, "{name}");
+                let wraps_back = path.closed && turns_back(path.points.last(), path.points.first(), path.points.get(1));
+                assert!(!wraps_back, "{name}: a closed line with a tip where it closes");
+            }
+        }
     }
 
     /// #4412: the Shading buttons paint the last colour as their bar, so their icon has none of its own.

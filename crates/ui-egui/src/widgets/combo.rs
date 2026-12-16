@@ -623,6 +623,12 @@ fn draw_rows(ui: &mut Ui, options: RowDrawOptions<'_, '_>) -> Option<String> {
     let mut out = None;
     let tokens = Tokens::get(ui.ctx());
     let (fill, accent) = (tokens.checked, tokens.accent);
+    // The highlighted row follows the pointer and the arrow keys: in the macOS style interface a
+    // plain row is drawn as the highlighted item of a menu is. (A row with a preview keeps the
+    // quiet fill, which the preview's own colours read on.)
+    if tokens.mac {
+        crate::theme::mac_highlight_selection(ui.style_mut());
+    }
     ui.set_min_width(width + 60.0);
     // A family in Recently Used is marked there only: marked again under All Fonts it would look as
     // if two were chosen.

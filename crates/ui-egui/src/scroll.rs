@@ -148,11 +148,63 @@ impl Momentum {
     }
 }
 
+/// How fast the wheel has been turning over the page, for the wheel acceleration preference: a
+/// slow turn scrolls at the plain speed, a fast one scrolls further for the same turn.
+#[derive(Clone, Debug, Default)]
+pub struct WheelPace {
+    /// When, and by how many lines, the wheel turned in the last moments.
+    turns: std::collections::VecDeque<(f64, f32)>,
+}
+
+impl WheelPace {
+    /// The stretch of time the pace is measured over, in seconds. One detent in it stays under
+    /// [`WheelPace::SLOW`], so a single click never accelerates.
+    pub const WINDOW: f64 = 0.2;
+    /// Lines a second up to which the wheel scrolls at its plain speed.
+    pub const SLOW: f32 = 6.0;
+    /// Lines a second from which the acceleration is full.
+    pub const FAST: f32 = 30.0;
+    /// Turns kept at most (a frame adds one).
+    const KEPT: usize = 256;
+
+    /// Records `lines` of wheel travel at time `now` (seconds).
+    pub fn turned(&mut self, now: f64, lines: f32) {
+        if !(lines.is_finite() && lines > 0.0 && now.is_finite()) {
+            return;
+        }
+        if self.turns.len() >= Self::KEPT {
+            self.turns.pop_front();
+        }
+        self.turns.push_back((now, lines.min(1.0e4)));
+    }
+
+    /// The wheel's pace at `now`, in lines a second.
+    pub fn lines_per_second(&mut self, now: f64) -> f32 {
+        // A clock that went backwards (another window's) starts over.
+        while self.turns.front().is_some_and(|(t, _)| !(now - Self::WINDOW..=now).contains(t)) {
+            self.turns.pop_front();
+        }
+        self.turns.iter().map(|(_, lines)| lines).sum::<f32>() / Self::WINDOW as f32
+    }
+
+    /// What a scroll is multiplied by at `pace` lines a second when the fastest turn scrolls
+    /// `top` times as far: 1 up to [`WheelPace::SLOW`], easing up to `top` at [`WheelPace::FAST`].
+    pub fn gain(pace: f32, top: f32) -> f32 {
+        if !(pace.is_finite() && top.is_finite()) || top <= 1.0 {
+            return 1.0;
+        }
+        let t = ((pace - Self::SLOW) / (Self::FAST - Self::SLOW)).clamp(0.0, 1.0);
+        1.0 + (top - 1.0) * t * t * (3.0 - 2.0 * t)
+    }
+}
+
 /// The canvas's scrolling state: momentum plus the not-yet-scrolled part of wheel notches, and
 /// the part of a zoom step the wheel has turned so far.
 #[derive(Clone, Debug, Default)]
 pub struct CanvasScroll {
     momentum: Momentum,
+    /// How fast the wheel has been turning, for the wheel acceleration preference.
+    pace: WheelPace,
     /// Wheel distance still to scroll, eased out over a few frames.
     pending: Vec2,
     /// Ctrl/⌘+wheel zoom not yet applied (natural logarithm, less than a [`ZOOM_STEP`]), and the
@@ -162,12 +214,33 @@ pub struct CanvasScroll {
 }
 
 impl CanvasScroll {
+    /// What this frame's wheel notches are multiplied by for the wheel acceleration preference:
+    /// `top` is how many times as far the fastest turn scrolls (1 = off). Only stepped ("line")
+    /// wheel events over the canvas set the pace, and not while they zoom, so a touchpad scrolls
+    /// as it always does. Call before [`CanvasScroll::frame`], with the same `hovered`.
+    pub fn acceleration(&mut self, input: &egui::InputState, opts: &InputOptions, hovered: bool, top: f32) -> f32 {
+        let turned: f32 = input
+            .events
+            .iter()
+            .map(|e| match e {
+                Event::MouseWheel { unit: MouseWheelUnit::Line, delta, modifiers, .. } if hovered && !modifiers.matches_any(opts.zoom_modifier) => {
+                    delta.x.abs().max(delta.y.abs())
+                }
+                _ => 0.0,
+            })
+            .sum();
+        self.pace.turned(input.time, turned);
+        WheelPace::gain(self.pace.lines_per_second(input.time), top)
+    }
+
     /// This frame's scroll delta in screen points (positive = content moves down/right) from the
     /// wheel/touchpad events in `input`. `hovered`: the pointer is over the canvas (only then do
     /// its wheel events scroll it). `notch`: points per wheel notch. `page`: viewport height.
     /// `animate`: animation effects are on, so wheel notches ease in rather than land at once.
     pub fn frame(&mut self, input: &egui::InputState, opts: &InputOptions, hovered: bool, notch: f32, page: f32, animate: bool) -> Vec2 {
-        let notch = if notch.is_finite() { notch.clamp(1.0, 1000.0) } else { NOTCH_PX };
+        // The upper bound leaves room for the wheel speed and acceleration preferences at their
+        // highest, on top of the zoom's share (`notch_px`).
+        let notch = if notch.is_finite() { notch.clamp(1.0, 10_000.0) } else { NOTCH_PX };
         let page = if page.is_finite() { page.clamp(0.0, 100_000.0) } else { 0.0 };
         // Browsers report lines (Firefox: three per notch) where native platforms report notches.
         let line = if cfg!(target_arch = "wasm32") { notch / 3.0 } else { notch };
@@ -414,6 +487,88 @@ mod tests {
         }
         m.release();
         assert!(!m.is_active());
+    }
+
+    #[test]
+    fn a_slow_wheel_keeps_its_speed_and_a_fast_one_gains() {
+        assert_eq!(WheelPace::gain(0.0, 6.0), 1.0);
+        assert_eq!(WheelPace::gain(WheelPace::SLOW, 6.0), 1.0);
+        assert_eq!(WheelPace::gain(WheelPace::FAST, 6.0), 6.0);
+        assert_eq!(WheelPace::gain(1.0e9, 6.0), 6.0);
+        let mid = WheelPace::gain((WheelPace::SLOW + WheelPace::FAST) / 2.0, 6.0);
+        assert!(mid > 1.0 && mid < 6.0);
+        // Off, and junk: never a gain.
+        for top in [1.0, 0.0, -4.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(WheelPace::gain(100.0, top), 1.0);
+        }
+        assert_eq!(WheelPace::gain(f32::NAN, 6.0), 1.0);
+    }
+
+    /// The canvas multiplies its notch by the wheel speed and by this frame's acceleration: the
+    /// travel of `notches` wheel steps, one a frame at 60 fps, without animation effects.
+    fn page_travel(ctx: &egui::Context, time: &mut f64, speed: f32, top: f32, notches: usize) -> f32 {
+        let mut scroll = CanvasScroll::default();
+        let mut travelled = 0.0;
+        for _ in 0..notches {
+            *time += 1.0 / 60.0;
+            let events = vec![wheel(MouseWheelUnit::Line, Vec2::new(0.0, -1.0), Modifiers::NONE)];
+            let input = egui::RawInput { events, time: Some(*time), ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                let opts = ui.ctx().options(|o| o.input_options);
+                travelled += ui.input(|i| {
+                    let gain = scroll.acceleration(i, &opts, true, top);
+                    scroll.frame(i, &opts, true, NOTCH_PX * speed * gain, 600.0, false).y.abs()
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        // Long enough for the next turn to start from rest.
+        *time += 10.0;
+        travelled
+    }
+
+    #[test]
+    fn the_wheel_preferences_scale_the_pages_notch() {
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let plain = page_travel(&ctx, &mut time, 1.0, 1.0, 1);
+        assert_eq!(plain, NOTCH_PX);
+        assert_eq!(page_travel(&ctx, &mut time, 2.0, 1.0, 1), 2.0 * NOTCH_PX);
+        assert_eq!(page_travel(&ctx, &mut time, 0.25, 1.0, 1), 0.25 * NOTCH_PX);
+        // One step never accelerates; a fast turn goes further, by no more than the top gain.
+        assert_eq!(page_travel(&ctx, &mut time, 1.0, 6.0, 1), NOTCH_PX);
+        let steady = page_travel(&ctx, &mut time, 1.0, 1.0, 12);
+        assert_eq!(steady, 12.0 * NOTCH_PX);
+        let fast = page_travel(&ctx, &mut time, 1.0, 6.0, 12);
+        assert!(fast > 2.0 * steady && fast <= 6.0 * steady, "{steady} then {fast}");
+    }
+
+    #[test]
+    fn the_pace_is_the_travel_of_the_last_moments() {
+        let mut pace = WheelPace::default();
+        assert_eq!(pace.lines_per_second(0.0), 0.0);
+        // One detent stays under the slow threshold: a single click never accelerates.
+        pace.turned(1.0, 1.0);
+        assert!(pace.lines_per_second(1.0) < WheelPace::SLOW);
+        for i in 0..10 {
+            pace.turned(1.0 + f64::from(i) * 0.01, 1.0);
+        }
+        assert!(pace.lines_per_second(1.1) >= WheelPace::FAST);
+        // Old turns fall out of the window, and a clock that went backwards starts over.
+        assert_eq!(pace.lines_per_second(5.0), 0.0);
+        pace.turned(5.0, 2.0);
+        assert_eq!(pace.lines_per_second(0.5), 0.0);
+        // Junk is not travel.
+        for lines in [f32::NAN, f32::INFINITY, -1.0, 0.0] {
+            pace.turned(6.0, lines);
+        }
+        pace.turned(f64::NAN, 1.0);
+        assert_eq!(pace.lines_per_second(6.0), 0.0);
+        // A burst longer than the memory keeps its newest turns.
+        for i in 0..1000 {
+            pace.turned(7.0, f32::from(u8::try_from(i % 3).unwrap_or(0)) + 1.0);
+        }
+        assert!(pace.lines_per_second(7.0).is_finite());
     }
 
     /// Builds a move-phase mouse-wheel event from an unknown source with the given unit, delta and

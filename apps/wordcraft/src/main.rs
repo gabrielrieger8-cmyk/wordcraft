@@ -126,6 +126,11 @@ impl eframe::App for App {
         self.0.ui(ui);
         self.3.show(frame);
     }
+    /// A window with a transparent surface starts each frame clear, so only what the interface
+    /// paints translucent lets the desktop through; any other window keeps eframe's colour.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        if self.0.translucent_window { [0.0; 4] } else { egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32() }
+    }
     fn on_exit(&mut self) {
         print::finish_pending_jobs();
         self.0.session.finish_recovery();
@@ -578,9 +583,15 @@ fn main() -> eframe::Result {
     #[cfg(target_os = "macos")]
     graphics::configure_indirect_validation(&mut options, graphics::skips_indirect_validation(true, cfg!(target_arch = "x86_64")));
     load_user_fonts();
+    let saved = saved_ui();
+    // The translucent title area needs a window with a transparent surface, which is chosen when
+    // the window is created: the preference is read once, here, for every document window.
+    let translucent_window = saved.as_ref().is_some_and(|ui| ui.glass_top);
+    if translucent_window {
+        options.viewport = options.viewport.with_transparent(true);
+    }
     // Windows opened for further documents start like the first one, before its saved place.
     let window_builder = options.viewport.clone();
-    let saved = saved_ui();
     let restored = saved.as_ref().and_then(|ui| ui.window?.sanitized());
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
@@ -641,6 +652,7 @@ fn main() -> eframe::Result {
             app.ui.window = restored;
             app.set_window_builder(window_builder);
             app.integrated_titlebar = cfg!(target_os = "macos");
+            app.translucent_window = translucent_window;
             #[cfg(target_os = "macos")]
             if let Some(bar) = traffic_lights::title_bar() {
                 log::info!("title bar: {bar:?}");

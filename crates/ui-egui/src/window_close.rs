@@ -62,6 +62,10 @@ pub(crate) fn show(ctx: &egui::Context, window: &Response, t: &Tokens) -> bool {
     let down = r.is_pointer_button_down_on() && r.contains_pointer();
     let hot = down || r.hovered();
     let painter = ctx.layer_painter(window.layer_id);
+    if t.mac {
+        paint_mac_close(&painter, rect, hot, down);
+        return r.clicked() || window.should_close();
+    }
     if hot {
         let ne = style.visuals.window_corner_radius.ne.saturating_sub(stroke.round() as u8);
         painter.rect_filled(rect, CornerRadius { ne, ..CornerRadius::ZERO }, if down { t.close_pressed } else { t.close_hover });
@@ -71,6 +75,22 @@ pub(crate) fn show(ctx: &egui::Context, window: &Response, t: &Tokens) -> bool {
     painter.line_segment([c + vec2(-GLYPH, -GLYPH), c + vec2(GLYPH, GLYPH)], s);
     painter.line_segment([c + vec2(-GLYPH, GLYPH), c + vec2(GLYPH, -GLYPH)], s);
     r.clicked() || window.should_close()
+}
+
+/// The macOS style close control: the same box takes the pointer, and a round red button is
+/// drawn at its far end, its cross showing while the pointer is over it.
+fn paint_mac_close(painter: &egui::Painter, rect: Rect, hot: bool, down: bool) {
+    const R: f32 = 6.0;
+    let c = pos2(rect.right() - (rect.height() / 2.0).max(R + 4.0), rect.center().y);
+    let fill = if down { crate::theme::MAC_CLOSE.gamma_multiply(0.8) } else { crate::theme::MAC_CLOSE };
+    painter.circle_filled(c, R, fill);
+    painter.circle_stroke(c, R - 0.25, Stroke::new(0.5, crate::theme::MAC_CLOSE_RING));
+    if hot {
+        let ink = Stroke::new(1.2, crate::theme::ON_MAC_CLOSE);
+        let g = 2.4;
+        painter.line_segment([c + vec2(-g, -g), c + vec2(g, g)], ink);
+        painter.line_segment([c + vec2(-g, g), c + vec2(g, -g)], ink);
+    }
 }
 
 #[cfg(test)]

@@ -299,6 +299,49 @@ pub(crate) fn title_drag_rect(ctx: &egui::Context) -> Option<Rect> {
     ctx.data(|d| d.get_temp::<(Rect, u64)>(key)).filter(|(_, p)| *p == pass).map(|(r, _)| r)
 }
 
+/// The id of the macOS style close button in the title bar `ui` is laying out.
+/// Whether the title bar draws the macOS style close button of the window: with that interface
+/// on, where the app draws the window's title bar and nothing else draws window buttons in it.
+/// Not on macOS (`integrated`: AppKit draws the traffic lights) and not on the web (`web`: the
+/// page lives in a browser tab or a frame, which the app cannot close).
+pub(crate) fn draws_window_close(mac_style: bool, integrated: bool, web: bool) -> bool {
+    mac_style && !integrated && !web
+}
+
+pub(crate) fn window_close_button_id(ui: &Ui) -> egui::Id {
+    ui.scope_id().with("mac_window_close")
+}
+
+/// The window's close button in the macOS style interface, drawn by WordCraft where the desktop
+/// draws none: round and red, at the far end of the title bar. Its cross shows while the pointer
+/// is over it, and it goes grey while the window is in the background.
+fn window_close_button(ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    let label = tl!("Close");
+    let (hit, _) = ui.allocate_exact_size(vec2(MAC_LIGHT + 8.0, MAC_LIGHT + 8.0), Sense::hover());
+    let resp = ui.interact(hit, window_close_button_id(ui), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let c = hit.center();
+    let over = resp.hovered();
+    let focused = ui.ctx().input(|i| i.viewport().focused.unwrap_or(true));
+    let idle = if t.dark { egui::Color32::from_gray(0x5A) } else { egui::Color32::from_gray(0xCE) };
+    let fill = if focused || over { crate::theme::MAC_CLOSE } else { idle };
+    let fill = if resp.is_pointer_button_down_on() { fill.gamma_multiply(0.8) } else { fill };
+    let p = ui.painter();
+    p.circle_filled(c, MAC_LIGHT / 2.0, fill);
+    p.circle_stroke(c, MAC_LIGHT / 2.0 - 0.25, Stroke::new(0.5, egui::Color32::from_black_alpha(if t.dark { 70 } else { 40 })));
+    if over {
+        let ink = Stroke::new(1.2, egui::Color32::from_black_alpha(150));
+        let r = 2.4;
+        p.line_segment([c + vec2(-r, -r), c + vec2(r, r)], ink);
+        p.line_segment([c + vec2(-r, r), c + vec2(r, -r)], ink);
+    }
+    if resp.clicked() {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+    resp.on_hover_text(label);
+}
+
 /// Draws the title bar with window dragging, AutoSave, quick access, account, community and search
 /// controls, and the centred clickable document title.
 pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
@@ -311,7 +354,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
     let control_h = if mac { 22.0 } else { 26.0 };
     egui::Panel::top("title_bar")
         .exact_size(if mac { bar.height } else { 38.0 })
-        .frame(egui::Frame::NONE.fill(t.title_bar).inner_margin(egui::Margin { left, right: 10, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.top_fill(t.title_bar)).inner_margin(egui::Margin { left, right: 10, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let full = ui.max_rect();
             // Drag the window by the title bar (integrated title bar on macOS).
@@ -380,6 +423,12 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                     }
                     qat_end = if rtl { ui.min_rect().min.x } else { ui.min_rect().max.x };
                     ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+                        // The macOS style interface draws the window's close button where the
+                        // desktop draws none (on macOS itself AppKit draws the traffic lights).
+                        if draws_window_close(t.mac, mac, cfg!(target_arch = "wasm32")) {
+                            window_close_button(ui);
+                            ui.add_space(6.0);
+                        }
                         // Account / community.
                         let (r, resp) = ui.allocate_exact_size(vec2(control_h, control_h), Sense::click());
                         ui.painter().circle_filled(r.center(), control_h / 2.0 - 1.0, t.accent);
@@ -790,7 +839,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     };
                     let counted = st(ui, &wtxt);
                     // Right-click, as Word's status bar offers: choose what the count shows (#2797).
-                    counted.context_menu(|ui| {
+                    crate::theme::menu_popup(&counted.ctx, egui::Popup::context_menu(&counted)).show(|ui| {
                         ui.set_min_width(180.0);
                         for c in crate::StatusCount::ALL {
                             if ui.selectable_label(app.ui.status_count == c, tl!(c.label())).clicked() {

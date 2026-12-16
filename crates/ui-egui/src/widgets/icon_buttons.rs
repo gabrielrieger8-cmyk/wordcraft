@@ -5,7 +5,32 @@ use super::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Tokens, Ui, ic
 /// A dialog's primary button (OK, Save, Close): the accent fill with `on_accent` text, per theme.
 pub fn primary_button(ui: &Ui, text: impl Into<String>) -> egui::Button<'static> {
     let t = Tokens::get(ui.ctx());
-    egui::Button::new(egui::RichText::new(text.into()).color(t.on_accent)).fill(t.accent)
+    // The macOS style interface's default button is the system blue, like its menu highlight.
+    let (fill, ink) = if t.mac { (crate::theme::MAC_HIGHLIGHT, crate::theme::ON_MAC_HIGHLIGHT) } else { (t.accent, t.on_accent) };
+    egui::Button::new(egui::RichText::new(text.into()).color(ink)).fill(fill)
+}
+
+/// A row of a dialog's answer buttons, centred: `add` lays them out from the far side, as the
+/// rows at a dialog's far edge do, so they keep their order. The row is centred by the width it
+/// had in the last frame, so a row that changes is off for one frame.
+pub fn centred_row<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = ui.scope_id().with(salt);
+    let last: Option<f32> = ui.data(|d| d.get_temp(id));
+    ui.horizontal(|ui| {
+        let slack = last.map_or(0.0, |w| ((ui.available_width() - w) / 2.0).max(0.0));
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+            ui.add_space(slack);
+            let r = add(ui);
+            let width = (ui.min_rect().width() - slack).max(0.0);
+            if last.is_none_or(|w| (w - width).abs() > 0.5) {
+                ui.data_mut(|d| d.insert_temp(id, width));
+                ui.ctx().request_repaint();
+            }
+            r
+        })
+        .inner
+    })
+    .inner
 }
 
 /// A frameless 22 px icon button (pane close buttons): ribbon-style hover and press feedback.

@@ -105,7 +105,7 @@ const SPECIAL_REPLACE: &[(&str, &str)] = &[
 /// The Special ▾ menu button; returns the code picked.
 pub(super) fn special_menu(ui: &mut Ui, extra: &FindExtra) -> Option<&'static str> {
     let mut picked = None;
-    ui.menu_button(format!("{} ▾", tl!("Special")), |ui| {
+    crate::theme::menu_button(ui, format!("{} ▾", tl!("Special")), |ui| {
         let wild_replace: &[(&str, &str)] = &[("Find What Expression", "\\1")];
         let lists: [&[(&str, &str)]; 2] = match (extra.to_replace, extra.wildcards) {
             (false, false) => [SPECIAL_FIND, &[]],
@@ -200,7 +200,7 @@ pub(super) fn goto_body(app: &mut WordApp, ui: &mut Ui, what: &mut GoToWhat, tar
             }
             GoToWhat::Bookmark => {
                 let label = ui.label(tl!("Enter bookmark name:"));
-                craft_ui::ComboBox::from_id_salt("goto_bookmark")
+                crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("goto_bookmark"))
                     .width(220.0)
                     .selected_text(target.as_str())
                     .show_ui(ui, |ui| {

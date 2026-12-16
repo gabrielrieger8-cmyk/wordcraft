@@ -604,6 +604,70 @@ impl WordApp {
                 }
                 json!({"quickAccessToolbar": self.ui.quick_access_toolbar})
             }
+            "ui.macStyle" => {
+                // The macOS style interface (File › Options › General): `value` true or false;
+                // no value toggles it.
+                match p.get("value").or_else(|| p.get("on")) {
+                    None => self.ui.mac_style = !self.ui.mac_style,
+                    Some(Value::Bool(on)) => self.ui.mac_style = *on,
+                    Some(_) => return Some(Err("`value` must be true or false".into())),
+                }
+                json!({"macStyle": self.ui.mac_style})
+            }
+            "ui.macIcons" => {
+                // The macOS style icons (the outline set, in one colour): `value` true or false;
+                // no value toggles it. `active` says whether they show, which needs the macOS
+                // style interface too.
+                match p.get("value").or_else(|| p.get("on")) {
+                    None => self.ui.mac_icons = !self.ui.mac_icons,
+                    Some(Value::Bool(on)) => self.ui.mac_icons = *on,
+                    Some(_) => return Some(Err("`value` must be true or false".into())),
+                }
+                json!({"macIcons": self.ui.mac_icons, "active": self.ui.mac_icons && self.ui.mac_style})
+            }
+            "ui.glassTop" => {
+                // The translucent title area: `value` true or false, no value toggles it;
+                // `{"opacity": 90}` sets how opaque the tint is and leaves the switch alone. The
+                // window's surface is chosen when it is created, so the switch shows at the next
+                // start; `active` says whether this window is showing it.
+                let opacity = match p.get("opacity") {
+                    None => None,
+                    Some(v) => match v.as_f64().and_then(crate::clamp_glass_opacity) {
+                        Some(o) => Some(o),
+                        None => return Some(Err(format!("`opacity` must be a number ({}–100)", crate::GLASS_OPACITY_MIN))),
+                    },
+                };
+                if let Some(o) = opacity {
+                    self.ui.glass_opacity = o;
+                }
+                match p.get("value").or_else(|| p.get("on")) {
+                    None if opacity.is_some() => {}
+                    None => self.ui.glass_top = !self.ui.glass_top,
+                    Some(Value::Bool(on)) => self.ui.glass_top = *on,
+                    Some(_) => return Some(Err("`value` must be true or false".into())),
+                }
+                json!({"glassTop": self.ui.glass_top, "opacity": self.ui.glass_opacity, "active": self.ui.glass_top && self.translucent_window})
+            }
+            "ui.wheelSpeed" => {
+                // `{"percent": 50}`; out-of-range values are clamped.
+                match p.get("percent").and_then(Value::as_f64).and_then(crate::clamp_wheel_speed) {
+                    Some(v) => {
+                        self.ui.wheel_speed = v;
+                        json!({"percent": v})
+                    }
+                    None => return Some(Err(format!("missing `percent` ({}–{})", crate::WHEEL_SPEED_MIN, crate::WHEEL_SPEED_MAX))),
+                }
+            }
+            "ui.wheelAcceleration" => {
+                // `{"gain": 6}`: the fastest wheel turn scrolls six times as far; 1 turns it off.
+                match p.get("gain").and_then(Value::as_f64).and_then(crate::clamp_wheel_acceleration) {
+                    Some(v) => {
+                        self.ui.wheel_acceleration = v;
+                        json!({"gain": v})
+                    }
+                    None => return Some(Err(format!("missing `gain` (1–{}; 1 = off)", crate::WHEEL_ACCELERATION_MAX))),
+                }
+            }
             "ui.keytips" => {
                 if let Some(v) = p.get("value") {
                     let Some(enabled) = v.as_bool() else { return Some(Err("`value` must be a boolean".into())) };
@@ -1105,6 +1169,11 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.closeDialog"
             | "ui.collapseRibbon"
             | "ui.quickAccessToolbar"
+            | "ui.macStyle"
+            | "ui.macIcons"
+            | "ui.glassTop"
+            | "ui.wheelSpeed"
+            | "ui.wheelAcceleration"
             | "ui.keytips"
             | "ui.dark"
             | "ui.theme"

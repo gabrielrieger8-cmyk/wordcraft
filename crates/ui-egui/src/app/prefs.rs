@@ -7,6 +7,11 @@ fn system_theme(ctx: &egui::Context, desktop_dark: Option<bool>) -> Option<egui:
     ctx.system_theme().or_else(|| desktop_dark.map(|dark| if dark { egui::Theme::Dark } else { egui::Theme::Light }))
 }
 
+/// The points egui scrolls for one stepped wheel event before the wheel speed preference.
+pub(crate) fn base_line_scroll_speed() -> f32 {
+    egui::InputOptions::default().line_scroll_speed
+}
+
 impl WordApp {
     /// Preferences to save between runs: the UI state plus the current user name and editing
     /// preferences.
@@ -26,6 +31,38 @@ impl WordApp {
         ui.ribbon = self.session.ribbon.clone();
         ui.ink_pens = self.session.view.draw.pens.clone();
         ui
+    }
+
+    /// The view preferences that restyle the interface, applied when they change: the macOS
+    /// style interface (visuals and interface faces), the translucent title area, and the mouse
+    /// wheel speed for egui's own scroll areas (the page scrolls itself, see `canvas`).
+    pub(super) fn apply_interface_style(&mut self, ctx: &egui::Context) {
+        // The macOS style changes the visuals and the interface faces: both are installed again.
+        if theme::mac_style(ctx) != self.ui.mac_style {
+            theme::set_mac_style(ctx, self.ui.mac_style);
+            theme::install_visuals(ctx);
+            self.styled = false;
+            ctx.request_repaint();
+        }
+        // The icons: the outline set only with both preferences on (`theme::mac_icons`).
+        let icons_before = theme::mac_icons(ctx);
+        theme::set_mac_icons(ctx, self.ui.mac_icons);
+        if theme::mac_icons(ctx) != icons_before {
+            ctx.request_repaint();
+        }
+        // The title area is translucent only where the window can show what is behind it.
+        let glass = (self.ui.glass_top && self.translucent_window).then_some(self.ui.glass_opacity);
+        let before = theme::glass_alpha(ctx);
+        theme::set_glass(ctx, glass);
+        if theme::glass_alpha(ctx) != before {
+            ctx.request_repaint();
+        }
+        // Mouse wheel speed: the points one stepped wheel event scrolls in a pane, list or dialog.
+        // Pixel-precise events (touchpads) don't go through this, so they keep their own speed.
+        let line = base_line_scroll_speed() * self.ui.wheel_factor();
+        if ctx.options(|o| (o.input_options.line_scroll_speed - line).abs() > 0.001) {
+            ctx.options_mut(|o| o.input_options.line_scroll_speed = line);
+        }
     }
 
     /// Restore preferences saved by [`WordApp::prefs`].

@@ -403,7 +403,7 @@ fn color_button(app: &mut WordApp, ui: &mut Ui, g: &SmartArtSpec, i: usize) {
     let line = if resp.hovered() { t.accent } else { t.border_strong };
     ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, line), egui::StrokeKind::Inside);
     let resp = resp.on_hover_text(tl!("Shape color"));
-    egui::Popup::menu(&resp).show(|ui| {
+    crate::theme::menu_popup(&resp.ctx, egui::Popup::menu(&resp)).show(|ui| {
         let mut pick = widgets::color_grid(ui, &theme).map(|hex| json!({"index": i, "color": hex}));
         ui.add_space(2.0);
         ui.separator();

@@ -229,13 +229,16 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
         use wordcraft_engine::cmd::view::PaperColor;
         let label = ui.label(tl!("Screen paper color:"));
         let selected = app.session.prefs.paper_color;
-        let combo = craft_ui::ComboBox::from_id_salt("screen_paper_color").selected_text(tl!(selected.label())).width(220.0).show_ui(ui, |ui| {
-            for color in PaperColor::ALL {
-                if ui.selectable_label(selected == color, tl!(color.label())).clicked() {
-                    let _ = app.run("view.paperColor", json!({"value": color}));
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("screen_paper_color"))
+            .selected_text(tl!(selected.label()))
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for color in PaperColor::ALL {
+                    if ui.selectable_label(selected == color, tl!(color.label())).clicked() {
+                        let _ = app.run("view.paperColor", json!({"value": color}));
+                    }
                 }
-            }
-        });
+            });
         combo.response.labelled_by(label.id).on_hover_text(tl!(
             "Screen only. Document backgrounds, printing and exports keep their colours. Dark page and explicit Read Mode colours take precedence."
         ));
@@ -250,6 +253,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
         let _ = app.run("view.darkMode", json!({"value": dark_page}));
     }
     ui.checkbox(&mut app.ui.show_discord, tl!("Show the community button in the title bar"));
+    desktop_style::show(app, ui);
     default_app_button(app, ui);
     ui.add_space(8.0);
     section(ui, "Start-up");
@@ -609,16 +613,19 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
                 let auto = app.session.prefs.units.is_none();
                 let name = UNITS.iter().find(|(u, _)| *u == units).map_or("Inches", |(_, n)| n);
                 let shown = if auto { format!("{} ({})", tl!("Automatic"), tl!(name)) } else { tl!(name).to_string() };
-                let combo = craft_ui::ComboBox::from_id_salt("options_units").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(auto, tl!("Automatic")).clicked() {
-                        set(app, json!({"units": "auto"}));
-                    }
-                    for (u, label) in UNITS {
-                        if ui.selectable_label(!auto && units == u, tl!(label)).clicked() {
-                            set(app, json!({"units": u}));
+                let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("options_units"))
+                    .selected_text(shown)
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(auto, tl!("Automatic")).clicked() {
+                            set(app, json!({"units": "auto"}));
                         }
-                    }
-                });
+                        for (u, label) in UNITS {
+                            if ui.selectable_label(!auto && units == u, tl!(label)).clicked() {
+                                set(app, json!({"units": u}));
+                            }
+                        }
+                    });
                 combo.response.labelled_by(units_label.id);
             });
         });
@@ -633,16 +640,19 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
                     if system.territory.is_empty() { system.language.clone() } else { format!("{}-{}", system.language, system.territory) };
                 let automatic = crate::i18n::fmt(tl!("Automatic ({region})"), &[("region", system_tag.as_str())]);
                 let shown = chosen.clone().unwrap_or_else(|| automatic.clone());
-                let combo = craft_ui::ComboBox::from_id_salt("options_region").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(chosen.is_none(), automatic.as_str()).clicked() {
-                        set(app, json!({"region": "auto"}));
-                    }
-                    for tag in REGIONS {
-                        if ui.selectable_label(chosen.as_deref() == Some(tag), tag).clicked() {
-                            set(app, json!({"region": tag}));
+                let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("options_region"))
+                    .selected_text(shown)
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(chosen.is_none(), automatic.as_str()).clicked() {
+                            set(app, json!({"region": "auto"}));
                         }
-                    }
-                });
+                        for tag in REGIONS {
+                            if ui.selectable_label(chosen.as_deref() == Some(tag), tag).clicked() {
+                                set(app, json!({"region": tag}));
+                            }
+                        }
+                    });
                 combo.response.labelled_by(region_label.id);
             });
         });
@@ -730,13 +740,16 @@ fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Appearance;
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Interface theme:"));
-        let combo = craft_ui::ComboBox::from_id_salt("interface_theme").selected_text(tl!(app.ui.theme.label())).width(220.0).show_ui(ui, |ui| {
-            for a in Appearance::ALL {
-                if ui.selectable_label(app.ui.theme == a, tl!(a.label())).clicked() {
-                    let _ = app.run("ui.theme", json!({"value": a.code()}));
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("interface_theme"))
+            .selected_text(tl!(app.ui.theme.label()))
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for a in Appearance::ALL {
+                    if ui.selectable_label(app.ui.theme == a, tl!(a.label())).clicked() {
+                        let _ = app.run("ui.theme", json!({"value": a.code()}));
+                    }
                 }
-            }
-        });
+            });
         combo.response.labelled_by(label.id);
     });
 }
@@ -748,13 +761,16 @@ fn status_count_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::StatusCount;
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Status bar count:"));
-        let combo = craft_ui::ComboBox::from_id_salt("status_count").selected_text(tl!(app.ui.status_count.label())).width(220.0).show_ui(ui, |ui| {
-            for c in StatusCount::ALL {
-                if ui.selectable_label(app.ui.status_count == c, tl!(c.label())).clicked() {
-                    let _ = app.run("ui.statusCount", json!({"value": c.code()}));
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("status_count"))
+            .selected_text(tl!(app.ui.status_count.label()))
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for c in StatusCount::ALL {
+                    if ui.selectable_label(app.ui.status_count == c, tl!(c.label())).clicked() {
+                        let _ = app.run("ui.statusCount", json!({"value": c.code()}));
+                    }
                 }
-            }
-        });
+            });
         combo.response.labelled_by(label.id);
     });
     note(ui, "You can also right-click the count in the status bar to change it.");
@@ -773,16 +789,19 @@ fn interface_size_picker(app: &mut WordApp, ui: &mut Ui) {
     let selected = size.percent().map_or_else(|| auto.clone(), |pct| format!("{pct}%"));
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Interface size:"));
-        let combo = craft_ui::ComboBox::from_id_salt("interface_size").selected_text(selected).width(220.0).show_ui(ui, |ui| {
-            if ui.selectable_label(size.is_auto(), auto).clicked() {
-                let _ = app.run("ui.interfaceSize", json!({"value": "auto"}));
-            }
-            for pct in InterfaceSize::PRESETS {
-                if ui.selectable_label(size.percent() == Some(pct), format!("{pct}%")).clicked() {
-                    let _ = app.run("ui.interfaceSize", json!({"percent": pct}));
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("interface_size"))
+            .selected_text(selected)
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(size.is_auto(), auto).clicked() {
+                    let _ = app.run("ui.interfaceSize", json!({"value": "auto"}));
                 }
-            }
-        });
+                for pct in InterfaceSize::PRESETS {
+                    if ui.selectable_label(size.percent() == Some(pct), format!("{pct}%")).clicked() {
+                        let _ = app.run("ui.interfaceSize", json!({"percent": pct}));
+                    }
+                }
+            });
         combo.response.labelled_by(label.id);
     });
     ui.label(
@@ -800,8 +819,10 @@ fn animations_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Animations;
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Animation effects:"));
-        let combo =
-            craft_ui::ComboBox::from_id_salt("animation_effects").selected_text(tl!(app.ui.animations.label())).width(220.0).show_ui(ui, |ui| {
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("animation_effects"))
+            .selected_text(tl!(app.ui.animations.label()))
+            .width(220.0)
+            .show_ui(ui, |ui| {
                 for a in Animations::ALL {
                     if ui.selectable_label(app.ui.animations == a, tl!(a.label())).clicked() {
                         let _ = app.run("ui.animations", json!({"value": a.code()}));
@@ -828,13 +849,16 @@ fn display_server_picker(app: &mut WordApp, ui: &mut Ui) {
     let name = |d: DisplayServer| if d == DisplayServer::Auto { tl!(d.label()) } else { d.label() };
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Display server:"));
-        let combo = craft_ui::ComboBox::from_id_salt("display_server").selected_text(name(app.ui.display_server)).width(220.0).show_ui(ui, |ui| {
-            for d in DisplayServer::ALL {
-                if ui.selectable_label(app.ui.display_server == d, name(d)).clicked() {
-                    let _ = app.run("ui.displayServer", json!({"value": d.code()}));
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("display_server"))
+            .selected_text(name(app.ui.display_server))
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for d in DisplayServer::ALL {
+                    if ui.selectable_label(app.ui.display_server == d, name(d)).clicked() {
+                        let _ = app.run("ui.displayServer", json!({"value": d.code()}));
+                    }
                 }
-            }
-        });
+            });
         combo.response.labelled_by(label.id);
     });
     note(ui, "Applies the next time WordCraft starts.");
@@ -851,16 +875,19 @@ fn language_picker(app: &mut WordApp, ui: &mut Ui) {
     let current = if app.ui.language == AUTO { auto_label.clone() } else { Lang::from_pref(&app.ui.language).name().to_string() };
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Interface language:"));
-        let combo = craft_ui::ComboBox::from_id_salt("interface_language").selected_text(current).width(220.0).show_ui(ui, |ui| {
-            if ui.selectable_label(app.ui.language == AUTO, auto_label.as_str()).clicked() {
-                let _ = app.run("ui.language", json!({"value": AUTO}));
-            }
-            for lang in Lang::for_picker() {
-                if ui.selectable_label(app.ui.language == lang.code(), lang.name()).clicked() {
-                    let _ = app.run("ui.language", json!({"value": lang.code()}));
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("interface_language"))
+            .selected_text(current)
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(app.ui.language == AUTO, auto_label.as_str()).clicked() {
+                    let _ = app.run("ui.language", json!({"value": AUTO}));
                 }
-            }
-        });
+                for lang in Lang::for_picker() {
+                    if ui.selectable_label(app.ui.language == lang.code(), lang.name()).clicked() {
+                        let _ = app.run("ui.language", json!({"value": lang.code()}));
+                    }
+                }
+            });
         combo.response.labelled_by(label.id);
     });
     ui.label(RichText::new(tl!("Automatic follows your system's language. Menus and commands change; your documents don't.")).small().weak());
@@ -962,17 +989,22 @@ fn numeral_picker(app: &mut WordApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Numerals:"));
         let mut sel = app.session.view.numeral;
-        let combo = craft_ui::ComboBox::from_id_salt("numerals").selected_text(tl!(sel.label())).width(220.0).show_ui(ui, |ui| {
-            for m in [NumeralMode::Arabic, NumeralMode::Hindi, NumeralMode::Context, NumeralMode::System] {
-                ui.selectable_value(&mut sel, m, tl!(m.label()));
-            }
-        });
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("numerals"))
+            .selected_text(tl!(sel.label()))
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for m in [NumeralMode::Arabic, NumeralMode::Hindi, NumeralMode::Context, NumeralMode::System] {
+                    ui.selectable_value(&mut sel, m, tl!(m.label()));
+                }
+            });
         combo.response.labelled_by(label.id);
         if sel != app.session.view.numeral {
             let _ = app.run("view.numeral", json!({ "value": sel }));
         }
     });
 }
+
+mod desktop_style;
 
 #[cfg(test)]
 mod tests;

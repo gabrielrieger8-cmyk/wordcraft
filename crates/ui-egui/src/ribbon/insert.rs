@@ -68,7 +68,7 @@ pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {
             let drawing = app.canvas.table_tool == Some(crate::table_pen::TableTool::Draw);
             mi_check(ui, app, "Draw Table", drawing, "table.draw", json!({}));
             mi(ui, app, "Convert Text to Table…", "table.fromText", json!({}));
-            ui.menu_button(tl!("Quick Tables"), |ui| {
+            crate::theme::menu_button(ui, tl!("Quick Tables"), |ui| {
                 crate::rtl::root(ui, |ui| {
                     mi(ui, app, "Tabular List", "table.quick", json!({"kind": "tabular"}));
                     mi(ui, app, "Matrix", "table.quick", json!({"kind": "matrix"}));

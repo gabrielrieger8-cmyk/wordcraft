@@ -432,6 +432,81 @@ pub struct UiState {
     /// spaces, or characters without spaces. Right-click the count in the status bar, or File ›
     /// Options › Display. Junk saved values read as words.
     pub status_count: StatusCount,
+    /// Mouse wheel speed in percent (100 = one notch scrolls about three lines): how far one wheel
+    /// step scrolls the page and the panes. Only stepped ("line") wheel events are scaled; a
+    /// touchpad's pixel-precise scrolling is not. Kept within
+    /// [`WHEEL_SPEED_MIN`]..=[`WHEEL_SPEED_MAX`]; a malformed saved value reads as 100.
+    #[serde(deserialize_with = "lenient_wheel_speed")]
+    pub wheel_speed: u16,
+    /// Mouse wheel acceleration: how many times as far the fastest wheel turn scrolls the page
+    /// (1 = off, every turn scrolls the same). The gain eases in with the wheel's pace (see
+    /// [`scroll::WheelPace`]), so slow turns keep their precision. Kept within
+    /// 1..=[`WHEEL_ACCELERATION_MAX`]; a malformed saved value reads as 1.
+    #[serde(deserialize_with = "lenient_wheel_acceleration")]
+    pub wheel_acceleration: u16,
+    /// macOS style interface (File › Options › General), for desktops themed like macOS: a round
+    /// close button at the far end of the title bar, rounded menus and lists that highlight in
+    /// the system blue and the San Francisco interface faces where the user installed them. The
+    /// icons stay WordCraft's own unless `mac_icons` is on too. A view preference; off by default
+    /// in the desktop app and on by default on the web, where the window's close button is never
+    /// drawn (a browser tab or a frame has no window of its own).
+    pub mac_style: bool,
+    /// The macOS style icons: the outline icon set in one colour, instead of WordCraft's own
+    /// coloured icons. Only shows while `mac_style` is on. Off by default.
+    pub mac_icons: bool,
+    /// Translucent title area (File › Options › General): the title bar and the tab strip let
+    /// the desktop behind the window show through, blurred where the window system blurs behind
+    /// windows. Read when the window is created, so a change shows the next time the app starts.
+    /// A view preference; off by default.
+    pub glass_top: bool,
+    /// How opaque the tint of the translucent title area is, in percent: 100 hides the desktop,
+    /// lower lets more of it through. Clamped to [`GLASS_OPACITY_MIN`]..=100; a value the
+    /// preference file garbles is the default.
+    #[serde(deserialize_with = "lenient_glass_opacity")]
+    pub glass_opacity: u8,
+}
+
+/// The tint of the translucent title area when the preference file names none: a hint of the
+/// desktop's colours, not a view of it.
+pub const GLASS_OPACITY_DEFAULT: u8 = 90;
+pub const GLASS_OPACITY_MIN: u8 = 40;
+
+/// A requested tint opacity for the translucent title area, rounded and clamped to the supported
+/// range; `None` when it isn't a finite number.
+pub fn clamp_glass_opacity(percent: f64) -> Option<u8> {
+    percent.is_finite().then(|| percent.round().clamp(f64::from(GLASS_OPACITY_MIN), 100.0) as u8)
+}
+
+fn lenient_glass_opacity<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(v.as_f64().and_then(clamp_glass_opacity).unwrap_or(GLASS_OPACITY_DEFAULT))
+}
+
+pub const WHEEL_SPEED_MIN: u16 = 5;
+pub const WHEEL_SPEED_MAX: u16 = 400;
+
+/// A requested mouse wheel speed, rounded and clamped to the supported range; `None` when it
+/// isn't a finite number.
+pub fn clamp_wheel_speed(percent: f64) -> Option<u16> {
+    percent.is_finite().then(|| percent.round().clamp(f64::from(WHEEL_SPEED_MIN), f64::from(WHEEL_SPEED_MAX)) as u16)
+}
+
+fn lenient_wheel_speed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(v.as_f64().and_then(clamp_wheel_speed).unwrap_or(100))
+}
+
+pub const WHEEL_ACCELERATION_MAX: u16 = 20;
+
+/// A requested wheel acceleration (the gain of the fastest turn), rounded and clamped to the
+/// supported range; `None` when it isn't a finite number.
+pub fn clamp_wheel_acceleration(gain: f64) -> Option<u16> {
+    gain.is_finite().then(|| gain.round().clamp(1.0, f64::from(WHEEL_ACCELERATION_MAX)) as u16)
+}
+
+fn lenient_wheel_acceleration<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(v.as_f64().and_then(clamp_wheel_acceleration).unwrap_or(1))
 }
 
 /// The ribbon tab the app opens on, and the one it falls back to when the tab that was showing
@@ -513,6 +588,14 @@ impl Default for UiState {
             dictionary: Vec::new(),
             display_server: DisplayServer::Auto,
             status_count: StatusCount::default(),
+            wheel_speed: 100,
+            wheel_acceleration: 1,
+            // The web build has no settings file to turn it on in when it is embedded in a frame
+            // without storage, so it starts in the macOS style; the desktop app starts without.
+            mac_style: cfg!(target_arch = "wasm32"),
+            mac_icons: false,
+            glass_top: false,
+            glass_opacity: GLASS_OPACITY_DEFAULT,
         }
     }
 }
@@ -533,6 +616,11 @@ impl UiState {
     /// How many recent documents to list.
     pub fn recent_shown(&self) -> usize {
         self.recent_count.min(MAX_RECENT)
+    }
+
+    /// The mouse wheel speed preference as a factor (1.0 = the plain notch).
+    pub fn wheel_factor(&self) -> f32 {
+        f32::from(clamp_wheel_speed(f64::from(self.wheel_speed)).unwrap_or(100)) / 100.0
     }
 }
 
@@ -649,6 +737,10 @@ pub struct WordApp {
     /// A file picked for the open dialog (Templates and Add-ins › Attach…, Organizer ›
     /// Browse…); the dialog takes it on its next frame.
     pub(crate) dialog_pick: Option<String>,
+    /// The window was created with a transparent surface (the Translucent title area preference
+    /// was on at startup): only then can the title area let the desktop show through. The
+    /// desktop app sets it before the first frame.
+    pub translucent_window: bool,
     /// macOS: the window has no title bar; leave room for the traffic lights.
     pub integrated_titlebar: bool,
     /// macOS: the title bar's height and where its content starts, around the traffic lights.

@@ -154,6 +154,8 @@ impl WordApp {
     /// Install the interface fonts when the language, the CJK fallback, or a caption fallback
     /// face has changed since the last install.
     pub(super) fn install_ui_fonts(&mut self, ctx: &egui::Context, lang: i18n::Lang) {
+        // The desktop style preferences first: the macOS style changes the faces installed below.
+        self.apply_interface_style(ctx);
         let system_cjk = self.fonts_system_cjk || self.want_system_cjk || lang.uses_cjk();
         // An Arabic interface, or a screen that shows Arabic names (language picker / packs) in
         // another interface language, asks for an installed Arabic font when none is embedded.

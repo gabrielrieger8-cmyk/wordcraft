@@ -71,7 +71,7 @@ impl NoteForm {
 fn choice(ui: &mut Ui, id: &str, value: &mut String, options: &[(&str, &str)], tr: bool) {
     let show = |l: &str| if tr { tl!(l).to_string() } else { l.to_string() };
     let label = options.iter().find(|(v, _)| *v == value.as_str()).map(|(_, l)| show(l)).unwrap_or_default();
-    craft_ui::ComboBox::from_id_salt(id).selected_text(label).width(170.0).show_ui(ui, |ui| {
+    crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt(id)).selected_text(label).width(170.0).show_ui(ui, |ui| {
         for (v, l) in options {
             ui.selectable_value(value, v.to_string(), show(l));
         }
@@ -98,7 +98,7 @@ pub fn note_options(app: &mut WordApp, ui: &mut Ui, f: &mut NoteForm) -> bool {
         });
         ui.end_row();
         ui.label("");
-        ui.menu_button(format!("{}…", tl!("Convert")), |ui| {
+        crate::theme::menu_button(ui, format!("{}…", tl!("Convert")), |ui| {
             crate::rtl::root(ui, |ui| {
                 for (to, l) in [("endnote", "Footnotes to endnotes"), ("footnote", "Endnotes to footnotes"), ("swap", "Swap footnotes and endnotes")]
                 {

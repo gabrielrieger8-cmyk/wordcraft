@@ -298,13 +298,14 @@ fn paragraph_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 let align_label = ui.label(tl!("Alignment:"));
                 let shown =
                     if mixed.contains("align") { "" } else { ALIGNS.iter().find(|(v, _)| v == align).map_or(align.as_str(), |(_, l)| tl!(l)) };
-                let combo = craft_ui::ComboBox::from_id_salt("para_align").selected_text(shown).show_ui(ui, |ui| {
-                    for (v, l) in ALIGNS {
-                        if ui.selectable_value(align, v.to_string(), tl!(l)).clicked() {
-                            mixed.remove("align");
+                let combo =
+                    crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("para_align")).selected_text(shown).show_ui(ui, |ui| {
+                        for (v, l) in ALIGNS {
+                            if ui.selectable_value(align, v.to_string(), tl!(l)).clicked() {
+                                mixed.remove("align");
+                            }
                         }
-                    }
-                });
+                    });
                 combo.response.labelled_by(align_label.id);
             });
             ui.label(egui::RichText::new(tl!("Indentation")).font(semibold(12.5)));
@@ -925,11 +926,14 @@ fn phonetic_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             let align_label = r.cell(|ui| ui.label(tl!("Alignment:")));
             r.cell(|ui| {
                 let shown = ALIGNS.iter().find(|(k, _)| k == align).map_or("Center", |(_, l)| l);
-                let combo = craft_ui::ComboBox::from_id_salt("phonetic_align").selected_text(tl!(shown)).show_ui(ui, |ui| {
-                    for (k, l) in ALIGNS {
-                        ui.selectable_value(align, k.to_string(), tl!(l));
-                    }
-                });
+                let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("phonetic_align")).selected_text(tl!(shown)).show_ui(
+                    ui,
+                    |ui| {
+                        for (k, l) in ALIGNS {
+                            ui.selectable_value(align, k.to_string(), tl!(l));
+                        }
+                    },
+                );
                 combo.response.labelled_by(align_label.id);
             });
         });
@@ -1229,16 +1233,19 @@ fn save_changes_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         ui.label(egui::RichText::new(message.as_str()).color(ui.visuals().error_fg_color));
     }
     ui.add_space(8.0);
-    let buttons = ui.horizontal(|ui| {
-        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
-            let cancel = ui.button(tl!("Cancel"));
-            let dont_save = ui.button(tl!("Don't Save"));
-            let save = ui.add(crate::widgets::primary_button(ui, tl!("Save")));
-            [(cancel, "cancel"), (dont_save, "dontSave"), (save, "save")]
-        })
-        .inner
-    });
-    let buttons = buttons.inner;
+    let row = |ui: &mut Ui| {
+        let cancel = ui.button(tl!("Cancel"));
+        let dont_save = ui.button(tl!("Don't Save"));
+        let save = ui.add(crate::widgets::primary_button(ui, tl!("Save")));
+        [(cancel, "cancel"), (dont_save, "dontSave"), (save, "save")]
+    };
+    // The answers sit at the far side; in the macOS style interface they are centred under the
+    // question, as an alert's are.
+    let buttons = if crate::theme::mac_style(ui.ctx()) {
+        crate::widgets::centred_row(ui, "save_changes_answers", row)
+    } else {
+        ui.horizontal(|ui| ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), row).inner).inner
+    };
     // The keyboard alone answers, as in Word (#861): Save has focus when the prompt opens,
     // so Enter saves, and the arrow keys (egui's focus navigation) or Tab move between the
     // buttons, shown as Save, Don't Save, Cancel. The focus is taken from whatever held it,
@@ -1535,11 +1542,14 @@ fn merge_rule_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 if fields.is_empty() {
                     ui.text_edit_singleline(field);
                 } else {
-                    craft_ui::ComboBox::from_id_salt("merge_rule_field").selected_text(field.as_str()).width(200.0).show_ui(ui, |ui| {
-                        for f in fields.iter() {
-                            ui.selectable_value(field, f.clone(), f);
-                        }
-                    });
+                    crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("merge_rule_field"))
+                        .selected_text(field.as_str())
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            for f in fields.iter() {
+                                ui.selectable_value(field, f.clone(), f);
+                            }
+                        });
                 }
             });
         });

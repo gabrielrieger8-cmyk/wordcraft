@@ -165,6 +165,7 @@ impl WordApp {
             printing: _,
             print_feedback_seen: _,
             font_generation: _,
+            translucent_window: _,
             integrated_titlebar: _,
             mac_titlebar: _,
             control_rx: _,
@@ -257,6 +258,12 @@ impl WordApp {
         let UiState {
             // App-wide: preferences, recent lists, and the settings the session owns while
             // running.
+            wheel_speed: _,
+            wheel_acceleration: _,
+            mac_style: _,
+            mac_icons: _,
+            glass_top: _,
+            glass_opacity: _,
             ribbon_collapsed: _,
             quick_access_toolbar: _,
             recent: _,

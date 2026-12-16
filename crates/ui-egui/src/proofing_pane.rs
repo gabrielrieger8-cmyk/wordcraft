@@ -184,7 +184,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, form: &mut SpellingForm) {
                             if response.clicked() {
                                 change = Some(suggestion.clone());
                             }
-                            ui.menu_button("⌄", |ui| {
+                            crate::theme::menu_button(ui, "⌄", |ui| {
                                 if ui.button(tl!("Change…")).clicked() {
                                     form.replacement.clone_from(suggestion);
                                     form.manual = true;

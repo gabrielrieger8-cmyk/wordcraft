@@ -157,7 +157,7 @@ fn color_field(ui: &mut Ui, theme: &[Rgb], id: Id, c: &mut Rgb) -> bool {
         let (r, _) = ui.allocate_exact_size(vec2(18.0, 14.0), Sense::hover());
         ui.painter().rect_filled(r, 2.0, crate::theme::c32(*c));
         ui.painter().rect_stroke(r, 2.0, Stroke::new(1.0, Tokens::get(ui.ctx()).border), egui::StrokeKind::Inside);
-        ui.menu_button("▾", |ui| crate::colors::field_menu(ui, theme, id, &mut hex));
+        crate::theme::menu_button(ui, "▾", |ui| crate::colors::field_menu(ui, theme, id, &mut hex));
     });
     match Rgb::parse(&hex) {
         Some(n) if n != *c => {
@@ -218,7 +218,7 @@ fn kind_of(t: usize, focus: [f32; 4], angle: f32, scaled: bool) -> GradientKind 
 fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
     crate::rtl::grid(ui, egui::Grid::new("format_shape.gradient").num_columns(2).spacing(vec2(8.0, 6.0)), |ui| {
         ui.label(tl!("Preset gradients"));
-        ui.menu_button("▾", |ui| {
+        crate::theme::menu_button(ui, "▾", |ui| {
             if let Some(f) = presets_gallery(ui, theme) {
                 apply(app, ui, Some(&f), None);
                 ui.close();
@@ -229,11 +229,14 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
         let type_label = ui.label(tl!("Type"));
         let t = type_of(&g.kind);
         let mut pick = t;
-        let combo = craft_ui::ComboBox::from_id_salt("format_shape.type").selected_text(tl!(TYPES[t].0)).show_ui(ui, |ui| {
-            for (i, (label, _)) in TYPES.iter().enumerate() {
-                ui.selectable_value(&mut pick, i, tl!(label));
-            }
-        });
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("format_shape.type")).selected_text(tl!(TYPES[t].0)).show_ui(
+            ui,
+            |ui| {
+                for (i, (label, _)) in TYPES.iter().enumerate() {
+                    ui.selectable_value(&mut pick, i, tl!(label));
+                }
+            },
+        );
         combo.response.labelled_by(type_label.id);
         if pick != t {
             let (angle, focus) = match g.kind {
@@ -248,7 +251,7 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
 
         if t != 3 {
             ui.label(tl!("Direction"));
-            ui.menu_button("▾", |ui| {
+            crate::theme::menu_button(ui, "▾", |ui| {
                 if let Some(kind) = directions(ui, g, t) {
                     apply(app, ui, Some(&with(g, |g| set_kind(g, kind))), None);
                     ui.close();

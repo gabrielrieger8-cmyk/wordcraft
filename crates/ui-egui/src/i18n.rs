@@ -423,7 +423,9 @@ pub fn tr(lang: Lang, s: &str) -> &str {
     if pseudo::on() {
         return I18N.t(craft_i18n::Lang::PSEUDO, s);
     }
-    lang.i18n().t(lang.lang, s)
+    let t = lang.i18n().t(lang.lang, s);
+    // A string the catalogs leave in English may have its text in this repository.
+    if t == s { local::translate(lang.code(), s).unwrap_or(t) } else { t }
 }
 
 /// Left-to-right mark: it keeps what it touches from joining a right-to-left run next to it.
@@ -528,6 +530,8 @@ pub(crate) fn catalogs_embedded() -> bool {
     }
     !CRAFT_I18N.is_empty()
 }
+
+mod local;
 
 #[cfg(test)]
 mod audit;

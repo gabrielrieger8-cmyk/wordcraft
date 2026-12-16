@@ -125,7 +125,7 @@ pub fn end_panel(id: &'static str) -> egui::Panel {
 
 /// `egui::Popup::menu`, with its items aligned to the side reading starts from.
 pub fn menu(response: &egui::Response) -> egui::Popup<'_> {
-    let popup = egui::Popup::menu(response);
+    let popup = crate::theme::menu_popup(&response.ctx, egui::Popup::menu(response));
     if on() { popup.layout(menu_layout()) } else { popup }
 }
 
@@ -148,7 +148,7 @@ pub fn menu_item<'a>(ui: &Ui, text: &'a str, shortcut: &'a str, min_width: f32) 
 
 /// `Response::context_menu`, with its items aligned to the side reading starts from.
 pub fn context_menu(response: &egui::Response, add: impl FnOnce(&mut Ui)) {
-    let popup = egui::Popup::context_menu(response);
+    let popup = crate::theme::menu_popup(&response.ctx, egui::Popup::context_menu(response));
     let popup = if on() { popup.layout(menu_layout()) } else { popup };
     popup.show(add);
 }

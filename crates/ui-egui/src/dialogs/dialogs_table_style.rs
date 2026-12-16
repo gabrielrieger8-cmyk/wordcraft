@@ -477,21 +477,24 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: Form) -> bool {
         t.row(|r| {
             let base_label = r.cell(|ui| ui.label(tl!("Style based on:")));
             r.cell(|ui| {
-                let base = craft_ui::ComboBox::from_id_salt("tstyle_base").width(200.0).selected_text(base_name).show_ui(ui, |ui| {
-                    for (sid, sname) in &styles {
-                        if ui.selectable_label(sid == based_on, sname).clicked() && sid != based_on {
-                            *based_on = sid.clone();
-                            rebased = true;
+                let base = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("tstyle_base"))
+                    .width(200.0)
+                    .selected_text(base_name)
+                    .show_ui(ui, |ui| {
+                        for (sid, sname) in &styles {
+                            if ui.selectable_label(sid == based_on, sname).clicked() && sid != based_on {
+                                *based_on = sid.clone();
+                                rebased = true;
+                            }
                         }
-                    }
-                });
+                    });
                 base.response.labelled_by(base_label.id);
             });
         });
         t.row(|r| {
             let region_label = r.cell(|ui| ui.label(tl!("Apply formatting to:")));
             r.cell(|ui| {
-                let part = craft_ui::ComboBox::from_id_salt("tstyle_region")
+                let part = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("tstyle_region"))
                     .width(200.0)
                     .selected_text(tl!(PARTS.get(*region).map_or("Whole Table", |(_, l)| *l)))
                     .show_ui(ui, |ui| {
@@ -535,14 +538,17 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: Form) -> bool {
         ui.horizontal(|ui| {
             let current = LINE_STYLES.iter().find(|(s, _)| *s == pen.style).map_or("Single", |(_, n)| *n);
             let style_label = ui.label(tl!("Style:"));
-            let style = craft_ui::ComboBox::from_id_salt("tstyle_pen_style").selected_text(tl!(current)).width(90.0).show_ui(ui, |ui| {
-                for (s, n) in LINE_STYLES {
-                    ui.selectable_value(&mut pen.style, s, tl!(n));
-                }
-            });
+            let style = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("tstyle_pen_style"))
+                .selected_text(tl!(current))
+                .width(90.0)
+                .show_ui(ui, |ui| {
+                    for (s, n) in LINE_STYLES {
+                        ui.selectable_value(&mut pen.style, s, tl!(n));
+                    }
+                });
             style.response.labelled_by(style_label.id);
             let width_label = ui.label(tl!("Width:"));
-            let width = craft_ui::ComboBox::from_id_salt("tstyle_pen_width")
+            let width = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("tstyle_pen_width"))
                 .selected_text(crate::i18n::fmt(tl!("{n} pt"), &[("n", &pen.width.to_string())]))
                 .width(70.0)
                 .show_ui(ui, |ui| {
@@ -555,7 +561,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: Form) -> bool {
                 ui.label(tl!("Color:"));
                 color_menu(ui, &theme, &mut pen.color);
             });
-            ui.menu_button(format!("{} ▾", tl!("Borders")), |ui| {
+            crate::theme::menu_button(ui, format!("{} ▾", tl!("Borders")), |ui| {
                 for (label, edges) in EDGES {
                     ui.horizontal(|ui| {
                         edge_glyph(ui, edges);

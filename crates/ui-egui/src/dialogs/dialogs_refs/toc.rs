@@ -261,11 +261,14 @@ pub(super) fn figures_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm) ->
     ui.horizontal(|ui| {
         let label_label = ui.label(tl!("Label:"));
         let labels: Vec<(String, &str)> = f.labels.iter().map(|l| (l.clone(), l.as_str())).collect();
-        let combo = craft_ui::ComboBox::from_id_salt("tof_label").selected_text(tl!(&f.label)).width(150.0).show_ui(ui, |ui| {
-            for (v, l) in &labels {
-                ui.selectable_value(&mut f.label, v.clone(), tl!(l));
-            }
-        });
+        let combo = crate::theme::combo_box(ui.ctx(), craft_ui::ComboBox::from_id_salt("tof_label"))
+            .selected_text(tl!(&f.label))
+            .width(150.0)
+            .show_ui(ui, |ui| {
+                for (v, l) in &labels {
+                    ui.selectable_value(&mut f.label, v.clone(), tl!(l));
+                }
+            });
         combo.response.labelled_by(label_label.id);
     });
     ui.checkbox(&mut f.include_label, tl!("Include label and number"));

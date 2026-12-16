@@ -33,7 +33,7 @@ pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                         Some(v) if v <= 350.0 => "Wide",
                         _ => "Page",
                     };
-                    ui.menu_button(format!("{}: {}", tl!("Column width"), tl!(active)), |ui| {
+                    crate::theme::menu_button(ui, format!("{}: {}", tl!("Column width"), tl!(active)), |ui| {
                         for (name, value) in [("Auto", "auto"), ("Narrow", "narrow"), ("Medium", "medium"), ("Wide", "wide"), ("Page", "page")] {
                             if ui.selectable_label(active == name, tl!(name)).clicked() {
                                 let _ = app.run("view.readColumnWidth", json!({"value": value}));
@@ -43,7 +43,7 @@ pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                     });
                     ui.separator();
                     let pct = (app.session.view.read_zoom * 100.0).round() as u32;
-                    ui.menu_button(format!("{}: {pct}%", tl!("Text size")), |ui| {
+                    crate::theme::menu_button(ui, format!("{}: {pct}%", tl!("Text size")), |ui| {
                         for percent in [75, 90, 100, 110, 125, 150] {
                             if ui.selectable_label(pct == percent, format!("{percent}%")).clicked() {
                                 let _ = app.run("view.readTextSize", json!({"value": percent}));
@@ -54,7 +54,7 @@ pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                     ui.separator();
                     let spacing = app.session.view.read_line_spacing;
                     let label = spacing.map_or_else(|| tl!("Document").to_owned(), |v| format!("{v}×"));
-                    ui.menu_button(format!("{}: {}", tl!("Line spacing"), label), |ui| {
+                    crate::theme::menu_button(ui, format!("{}: {}", tl!("Line spacing"), label), |ui| {
                         if ui.selectable_label(spacing.is_none(), tl!("Document")).clicked() {
                             let _ = app.run("view.readLineSpacing", json!({"value": "document"}));
                             ui.close();
@@ -75,7 +75,7 @@ pub(super) fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                     ];
                     let current = app.session.view.read_page_color;
                     let name = colors.iter().find(|c| c.0 == current).map_or_else(|| tl!("None"), |c| c.1);
-                    ui.menu_button(format!("{}: {}", tl!("Page color"), name), |ui| {
+                    crate::theme::menu_button(ui, format!("{}: {}", tl!("Page color"), name), |ui| {
                         for (color, name, value) in colors {
                             if ui.selectable_label(current == color, name).clicked() {
                                 let _ = app.run("view.readPageColor", json!({"value": value}));

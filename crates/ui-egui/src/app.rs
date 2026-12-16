@@ -102,6 +102,7 @@ impl WordApp {
             services,
             printing: Default::default(),
             print_feedback_seen: None,
+            translucent_window: false,
             integrated_titlebar: false,
             mac_titlebar: chrome::MacTitleBar::default(),
             updates_rt: updates_ui::Runtime::default(),
